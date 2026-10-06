@@ -44,7 +44,7 @@ Other facts measured while designing (2026-10-06):
 | Series | Source | Filter and window | Bucket |
 |---|---|---|---|
 | Sales | `v_payments_attributed` | `is_paid`, `day_ist` inside the window: exactly `overview_kpis`' `l1` CTE | `extract(hour from coalesce(paid_at, created_at) at time zone 'Asia/Kolkata')`, the same timestamp `day_ist` is cut from |
-| Visits | `v_sessions_attributed` | `day_ist` inside the window: exactly `overview_kpis`' `s` CTE | `extract(hour from created_at at time zone 'Asia/Kolkata')` |
+| Visits | `sessions` (1:1 with `v_sessions_attributed`, see §2 Speed) | IST day of `created_at` inside the window: the same rows as `overview_kpis`' `s` CTE | `extract(hour from created_at at time zone 'Asia/Kolkata')` |
 | Conversion rate | computed in TS | `conversionRate(sales, visits)` from `src/lib/metrics/definitions.ts` | per hour |
 
 Because the filters are copied from `overview_kpis`, the two cannot disagree. If either ever changes, both change together; the reconciliation test enforces it.
@@ -69,7 +69,7 @@ language sql stable security invoker set search_path = public
 - `grant execute ... to authenticated`, following the existing RPC migrations.
 - Ratios are not computed in SQL.
 
-**Speed.** The project is on the Free plan, close to its 8 s statement timeout. Before the function is wired into any page, time it with `explain analyze` on "All time" for both clients and record the numbers in the plan. If it is slow, count visits from `sessions` directly, and keep that version only if the reconciliation test still passes.
+**Speed.** The project is on the Free plan, close to its 8 s statement timeout. Measured 2026-10-06 (Love School, all time, warm): counting visits through `v_sessions_attributed` took 361 ms and counting from `sessions` took 46 ms, both 25,009 rows. The view is 1:1 with `sessions` (its only join is a LEFT JOIN to a subquery unique on the join key), so visits are counted from `sessions` directly. The reconciliation test is the guard that keeps the two equal.
 
 ### 3. App code
 

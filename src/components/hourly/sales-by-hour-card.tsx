@@ -179,6 +179,10 @@ function HourPanel({
         <CartesianGrid vertical={false} strokeDasharray="3 3" />
         <XAxis
           dataKey="hour_ist"
+          // Band slots on BOTH panels: a ComposedChart holding only a Line
+          // otherwise spreads its points edge to edge, and they drift off the
+          // bar centres above (~21px at the ends, measured 2026-10-06).
+          scale="band"
           hide={!showXAxis}
           interval={2}
           tickLine={false}
@@ -188,6 +192,15 @@ function HourPanel({
         />
         <YAxis
           width={Y_AXIS_WIDTH}
+          // An all-zero series (visits but no sales) otherwise gets Recharts'
+          // arbitrary empty-domain ticks — "3" sales, "200%" — which read as
+          // data. Fall back to the smallest honest top instead.
+          // Real data keeps "auto" so Recharts still rounds the top tick.
+          domain={
+            data.some((p) => (series === "sales" ? p.sales : (p.rate ?? 0)) > 0)
+              ? [0, "auto"]
+              : [0, series === "sales" ? 1 : 0.1]
+          }
           tickLine={false}
           axisLine={false}
           tickCount={series === "sales" ? 4 : 3}

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { BentoGrid } from "@/components/ui/bento-grid";
 import { DateRangePicker } from "@/components/date-range-picker";
+import { SalesByHourCard } from "@/components/hourly/sales-by-hour-card";
 import { DayDetailSheet } from "@/components/overview/day-detail-sheet";
 import { KpiTile } from "@/components/overview/kpi-tile";
 import { RevenueChartCard } from "@/components/overview/revenue-chart-card";
@@ -28,6 +29,7 @@ import {
   cpa,
 } from "@/lib/metrics/definitions";
 import { getAdsSummary, getSpendDaily } from "@/lib/queries/ads";
+import { getSalesByHour } from "@/lib/queries/hourly";
 import {
   DAY_PAYMENTS_LIMIT,
   chartSpan,
@@ -42,6 +44,7 @@ import {
   rangeStartDay,
 } from "@/lib/queries/overview";
 import {
+  l1WindowLabel,
   parseDayParam,
   parseRangeState,
   type RangeSearchParams,
@@ -82,7 +85,7 @@ export default async function OverviewPage({
     );
   }
 
-  const [kpis, daily, ads, adsSummary, spendDaily, hasL2, dayRows] =
+  const [kpis, daily, ads, adsSummary, spendDaily, hasL2, dayRows, hourly] =
     await Promise.all([
       getOverviewKpis(supabase, selected.id, state),
       getRevenueDaily(supabase, selected.id, state),
@@ -93,6 +96,7 @@ export default async function OverviewPage({
       day != null
         ? getDayPayments(supabase, selected.id, day, state)
         : Promise.resolve(null),
+      getSalesByHour(supabase, selected.id, state),
     ]);
   const cpaValue = cpa(adsSummary.spend_paise, kpis.l1_paid_count);
 
@@ -182,6 +186,12 @@ export default async function OverviewPage({
       </BentoGrid>
 
       <RevenueChartCard data={chartData} l2WindowLabel={l2WindowLabel} />
+
+      <SalesByHourCard
+        rows={hourly}
+        lead="sales"
+        rangeLabel={l1WindowLabel(state)}
+      />
 
       <TopAdsTable rows={ads} l2WindowLabel={l2WindowLabel} />
 

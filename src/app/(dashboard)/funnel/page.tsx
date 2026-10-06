@@ -4,6 +4,7 @@ import { FunnelSegments } from "@/components/funnel/funnel-segments";
 import { FunnelStages } from "@/components/funnel/funnel-stages";
 import { WastedClicksStrip } from "@/components/funnel/wasted-clicks-strip";
 import { DateRangePicker } from "@/components/date-range-picker";
+import { SalesByHourCard } from "@/components/hourly/sales-by-hour-card";
 import { CLIENT_COOKIE, resolveSelectedClient } from "@/lib/client-selection";
 import { getAdCreativeMeta, type AdCreativeMeta } from "@/lib/creatives";
 import {
@@ -11,8 +12,9 @@ import {
   getFunnelOverview,
   type FunnelLens,
 } from "@/lib/queries/funnel";
+import { getSalesByHour } from "@/lib/queries/hourly";
 import { getClients } from "@/lib/queries/overview";
-import { parseRangeParam, presetState } from "@/lib/range";
+import { l1WindowLabel, parseRangeParam, presetState } from "@/lib/range";
 import { createServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +45,7 @@ export default async function FunnelPage({
 }) {
   const params = await searchParams;
   const preset = parseRangeParam(params.range);
+  const rangeState = presetState(preset);
   const campaignParam = first(params.campaign) || null;
   const lensParam = first(params.lens);
   const lens: FunnelLens =
@@ -74,7 +77,7 @@ export default async function FunnelPage({
     );
   }
 
-  const [overview, segments] = await Promise.all([
+  const [overview, segments, hourly] = await Promise.all([
     getFunnelOverview(supabase, selected.id, preset),
     getFunnelBreakdown(
       supabase,
@@ -83,6 +86,7 @@ export default async function FunnelPage({
       lens,
       lens === "ad" ? (campaignParam as string) : undefined,
     ),
+    getSalesByHour(supabase, selected.id, rangeState),
   ]);
 
   // Creative previews and the drill header's campaign name — only needed on
@@ -116,12 +120,19 @@ export default async function FunnelPage({
             {selected.name} · from click to payment, stage by stage
           </p>
         </div>
-        <DateRangePicker state={presetState(preset)} />
+        <DateRangePicker state={rangeState} />
       </header>
 
       <FunnelStages overview={overview} />
 
       <WastedClicksStrip overview={overview} />
+
+      <SalesByHourCard
+        rows={hourly}
+        lead="rate"
+        rangeLabel={l1WindowLabel(rangeState)}
+        footnote="Sales here come from payments, so they can read higher than Payment complete above."
+      />
 
       <FunnelSegments
         lens={lens}

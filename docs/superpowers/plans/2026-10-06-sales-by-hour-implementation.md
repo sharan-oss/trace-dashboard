@@ -1005,7 +1005,7 @@ function Legend() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
       <span className="inline-flex items-center gap-1.5">
-        <span className="size-2.5 rounded-[2px] bg-chart-1" />
+        <span className="size-2.5 rounded-xs bg-chart-1" />
         Sales
       </span>
       <span className="inline-flex items-center gap-1.5">
@@ -1013,7 +1013,7 @@ function Legend() {
         {CONVERSION_RATE_LABEL}
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <span className="size-2.5 rounded-[2px] bg-chart-1 opacity-30" />
+        <span className="size-2.5 rounded-xs bg-chart-1 opacity-30" />
         Fewer than 10 sales
       </span>
     </div>

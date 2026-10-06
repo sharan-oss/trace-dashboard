@@ -3,6 +3,7 @@ import { formatPercent } from "@/lib/format";
 import {
   MOSTLY_THIN_HOURS,
   THIN_HOUR_SALES,
+  formatRateTick,
   hourLabel,
   hourRangeLabel,
   hourTickLabel,
@@ -75,6 +76,21 @@ describe("isEmptyDay", () => {
     expect(isEmptyDay(day(() => ({ visits: 0, sales: 0 })))).toBe(true);
     expect(isEmptyDay(day((h) => ({ visits: h === 5 ? 1 : 0, sales: 0 })))).toBe(false);
     expect(isEmptyDay(day((h) => ({ visits: 0, sales: h === 5 ? 1 : 0 })))).toBe(false);
+  });
+});
+
+describe("formatRateTick", () => {
+  it("keeps whole percents short", () => {
+    expect(formatRateTick(0)).toBe("0%");
+    expect(formatRateTick(0.05)).toBe("5%");
+    expect(formatRateTick(0.1)).toBe("10%");
+  });
+
+  it("shows the decimals a low-converting axis needs — never duplicate or wrong labels", () => {
+    // Catches: formatPercent(v, 0) labelling Recharts' nice ticks for a
+    // max of 0.9% as "0% 0% 1%" (final review, 2026-10-06).
+    expect([0, 0.0045, 0.009].map(formatRateTick)).toEqual(["0%", "0.45%", "0.9%"]);
+    expect([0, 0.0075, 0.015].map(formatRateTick)).toEqual(["0%", "0.75%", "1.5%"]);
   });
 });
 

@@ -41,6 +41,18 @@ export function isEmptyDay(rows: HourCounts[]): boolean {
   return rows.every((r) => r.visits === 0 && r.sales === 0);
 }
 
+/**
+ * A rate-axis tick: "5%", "0.45%". Uses the fewest decimals (max 2) that
+ * show the tick exactly, so a low-converting axis never reads "0% 0% 1%".
+ */
+export function formatRateTick(ratio: number): string {
+  const pct = Math.round(ratio * 100 * 1e6) / 1e6;
+  for (let digits = 0; digits < 2; digits++) {
+    if (Number(pct.toFixed(digits)) === pct) return `${pct.toFixed(digits)}%`;
+  }
+  return `${pct.toFixed(2)}%`;
+}
+
 /** "12am", "6am", "12pm", "9pm". */
 export function hourLabel(h: number): string {
   const n = ((h % 24) + 24) % 24;

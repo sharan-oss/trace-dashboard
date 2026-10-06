@@ -12,6 +12,7 @@ import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/
 import { formatCount, formatPercent } from "@/lib/format";
 import { CONVERSION_RATE_LABEL } from "@/lib/metrics/definitions";
 import {
+  formatRateTick,
   hourRangeLabel,
   hourTickLabel,
   isEmptyDay,
@@ -206,12 +207,16 @@ function HourPanel({
           tickCount={series === "sales" ? 4 : 3}
           allowDecimals={series === "rate"}
           tickFormatter={(v: number) =>
-            series === "sales" ? formatCount(v) : formatPercent(v, 0)
+            series === "sales" ? formatCount(v) : formatRateTick(v)
           }
         />
         <ChartTooltip
           cursor={<HourCursor />}
           content={showTooltip ? <HourTooltip /> : () => null}
+          // Recharts drops null-valued entries by default, and on Funnel the
+          // tooltip panel's only values are rates, which are null in a 0-visit
+          // hour — the box would vanish while the sales bar below still shows.
+          filterNull={false}
         />
         {series === "sales" ? (
           <Bar

@@ -1,3 +1,5 @@
+import { formatDayRange } from "@/lib/format";
+
 /**
  * Date-range state for the dashboard.
  *
@@ -192,4 +194,11 @@ export function rangeRpcArgsWithL2(state: RangeState): RangeRpcArgsWithL2 {
     p_l2_from: state.l2?.from ?? null,
     p_l2_to: state.l2?.to ?? null,
   };
+}
+
+/** The L1 window for humans: "Last 30 days" or "1 – 15 Aug". Never mentions L2. */
+export function l1WindowLabel(state: RangeState): string {
+  const l1 = state.l1;
+  if (l1.kind === "custom") return formatDayRange(l1.from, l1.to);
+  return RANGE_OPTIONS.find((o) => o.value === l1.preset)?.label ?? "";
 }

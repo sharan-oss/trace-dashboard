@@ -7,7 +7,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useDestination, usePendingRouter } from "@/components/navigation/pending-navigation";
 import { useState } from "react";
 import { formatDayRange } from "@/lib/format";
-import { parseRangeState, RANGE_OPTIONS, type RangeState } from "@/lib/range";
+import { l1WindowLabel, parseRangeState, RANGE_OPTIONS, type RangeState } from "@/lib/range";
 import { cn } from "@/lib/utils";
 
 /**
@@ -150,7 +150,7 @@ export function DateRangePicker({
       {state.l2 != null && (
         <span className="inline-flex items-center gap-2 rounded-lg border border-indigo-400/25 bg-indigo-400/10 py-1 pr-1 pl-2.5 text-xs text-indigo-200">
           <span className="whitespace-nowrap">
-            L1 {custom != null ? formatDayRange(custom.from, custom.to) : rangeLabel(state)} · L2{" "}
+            L1 {custom != null ? formatDayRange(custom.from, custom.to) : l1WindowLabel(state)} · L2{" "}
             {formatDayRange(state.l2.from, state.l2.to)}
           </span>
           <button
@@ -169,12 +169,6 @@ export function DateRangePicker({
 
 function rangeParam(state: RangeState): string {
   return state.l1.kind === "custom" ? "custom" : state.l1.preset;
-}
-
-function rangeLabel(state: RangeState): string {
-  const l1 = state.l1;
-  if (l1.kind === "custom") return formatDayRange(l1.from, l1.to);
-  return RANGE_OPTIONS.find((o) => o.value === l1.preset)?.label ?? "";
 }
 
 function customParams(custom: { from: string; to: string } | null) {

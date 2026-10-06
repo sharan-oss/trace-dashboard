@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  l1WindowLabel,
   parseRangeState,
+  presetState,
   rangeRpcArgs,
   rangeRpcArgsWithL2,
   serializeRangeState,
@@ -237,5 +239,24 @@ describe("formatDayRange", () => {
     expect(formatDayRange(null, "2026-08-15")).toBe("—");
     expect(formatDayRange("2026-08-15", undefined)).toBe("—");
     expect(formatDayRange("nope", "2026-08-15")).toBe("—");
+  });
+});
+
+describe("l1WindowLabel", () => {
+  it("names presets by their picker label", () => {
+    expect(l1WindowLabel(presetState("7d"))).toBe("Last 7 days");
+    expect(l1WindowLabel(presetState("all"))).toBe("All time");
+  });
+
+  it("formats a custom window as a day range", () => {
+    expect(
+      l1WindowLabel({ l1: { kind: "custom", from: "2026-08-01", to: "2026-08-15" }, l2: null }),
+    ).toBe("1 – 15 Aug");
+  });
+
+  it("ignores the L2 window", () => {
+    expect(
+      l1WindowLabel({ l1: { kind: "preset", preset: "30d" }, l2: { from: "2026-09-01", to: "2026-09-02" } }),
+    ).toBe("Last 30 days");
   });
 });

@@ -357,3 +357,54 @@ describe(`${VIEW} — RLS (AC-6)`, () => {
     expect(new Set(data!.map((r) => r.is_test_client)).size).toBe(1);
   });
 });
+
+// Spec: docs/superpowers/specs/2026-11-23-campaign-key-meta-hierarchy-first-design.md
+// TeamPumpkin's utm_id carried <adset id>_v2_…, so a URL-first campaign_key
+// split Astro Arun Pandit's one campaign into hundreds. Meta's own hierarchy
+// (ads.meta_campaign_id) must win whenever the ad resolves.
+describe(`${VIEW} — campaign_key follows Meta's hierarchy`, () => {
+  const AAP = "7b2c3954-48e0-43b4-b753-a165e75370ce";
+
+  it("every ad-tier Astro Arun Pandit row keys to its ad's real campaign", async () => {
+    const admin = await adminClient();
+    const rows: { ad_key: string; campaign_key: string | null }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await admin
+        .from(VIEW)
+        .select("ad_key, campaign_key")
+        .eq("client_id", AAP)
+        .eq("attribution_tier", "ad").eq("is_paid", true)
+        .order("id")
+        .range(from, from + 999);
+      if (error) throw new Error(error.message);
+      rows.push(...data!);
+      if (data!.length < 1000) break;
+    }
+    expect(rows.length).toBeGreaterThan(0);
+
+    const adKeys = [...new Set(rows.map((r) => r.ad_key))];
+    const { data: ads, error } = await admin
+      .from("ads")
+      .select("meta_ad_id, meta_campaign_id")
+      .eq("client_id", AAP)
+      .in("meta_ad_id", adKeys);
+    if (error) throw new Error(error.message);
+    const campaignOf = new Map(ads!.map((a) => [a.meta_ad_id, a.meta_campaign_id]));
+
+    const wrong = rows.filter(
+      (r) => campaignOf.has(r.ad_key) && r.campaign_key !== campaignOf.get(r.ad_key)
+    );
+    expect(wrong.slice(0, 3)).toEqual([]);
+  });
+
+  it("no Astro Arun Pandit campaign_key carries the <digits>_ suffix shape", async () => {
+    const admin = await adminClient();
+    const { count, error } = await admin
+      .from(VIEW)
+      .select("*", { count: "exact", head: true })
+      .eq("client_id", AAP)
+      .filter("campaign_key", "match", "^[0-9]{6,}_");
+    if (error) throw new Error(error.message);
+    expect(count).toBe(0);
+  });
+});

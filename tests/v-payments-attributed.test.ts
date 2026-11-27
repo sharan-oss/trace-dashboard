@@ -367,34 +367,45 @@ describe(`${VIEW} — campaign_key follows Meta's hierarchy`, () => {
 
   it("every ad-tier Astro Arun Pandit row keys to its ad's real campaign", async () => {
     const admin = await adminClient();
-    const rows: { ad_key: string; campaign_key: string | null }[] = [];
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await admin
-        .from(VIEW)
-        .select("ad_key, campaign_key")
-        .eq("client_id", AAP)
-        .eq("attribution_tier", "ad").eq("is_paid", true)
-        .order("id")
-        .range(from, from + 999);
-      if (error) throw new Error(error.message);
-      rows.push(...data!);
-      if (data!.length < 1000) break;
-    }
-    expect(rows.length).toBeGreaterThan(0);
-
-    const adKeys = [...new Set(rows.map((r) => r.ad_key))];
     const { data: ads, error } = await admin
       .from("ads")
       .select("meta_ad_id, meta_campaign_id")
-      .eq("client_id", AAP)
-      .in("meta_ad_id", adKeys);
+      .eq("client_id", AAP);
     if (error) throw new Error(error.message);
-    const campaignOf = new Map(ads!.map((a) => [a.meta_ad_id, a.meta_campaign_id]));
+    const adsByCampaign = new Map<string, string[]>();
+    for (const ad of ads!) {
+      const list = adsByCampaign.get(ad.meta_campaign_id) ?? [];
+      list.push(ad.meta_ad_id);
+      adsByCampaign.set(ad.meta_campaign_id, list);
+    }
+    expect(adsByCampaign.size).toBeGreaterThan(0);
 
-    const wrong = rows.filter(
-      (r) => campaignOf.has(r.ad_key) && r.campaign_key !== campaignOf.get(r.ad_key)
-    );
-    expect(wrong.slice(0, 3)).toEqual([]);
+    // Head counts only. Fetching the rows page by page recomputes the view on
+    // every page, so its cost grows with the square of the client's rows and
+    // would outlast the test timeout within weeks of live traffic.
+    let compared = 0;
+    for (const [campaign, adIds] of adsByCampaign) {
+      for (let i = 0; i < adIds.length; i += 100) {
+        const scoped = () =>
+          admin
+            .from(VIEW)
+            .select("*", { count: "exact", head: true })
+            .eq("client_id", AAP)
+            .eq("attribution_tier", "ad")
+            .eq("is_paid", true)
+            .in("ad_key", adIds.slice(i, i + 100));
+        const [all, wrong] = await Promise.all([
+          scoped(),
+          scoped().or(`campaign_key.is.null,campaign_key.neq.${campaign}`),
+        ]);
+        if (all.error) throw new Error(all.error.message);
+        if (wrong.error) throw new Error(wrong.error.message);
+        compared += all.count ?? 0;
+        expect(wrong.count, `rows of campaign ${campaign} keyed elsewhere`).toBe(0);
+      }
+    }
+    // A floor, so an empty ads read or an all-unattributed client cannot pass.
+    expect(compared).toBeGreaterThan(0);
   });
 
   it("no Astro Arun Pandit campaign_key carries the <digits>_ suffix shape", async () => {

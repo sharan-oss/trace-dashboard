@@ -308,3 +308,47 @@ describe("metric_adset_id_from_params", () => {
     ).toBeNull();
   });
 });
+
+// TeamPumpkin's Astro Arun Pandit template (2026-11) delivers
+// utm_id=<adset id>_v2_…, which is never a campaign id. The extraction must
+// skip it so the view falls back to a clean campaign_id or to Meta's hierarchy.
+describe("metric_campaign_id_* — rejects the adset-id-plus-suffix utm_id shape", () => {
+  const SUFFIX = "120246787350440187_v2_s01_i97938884_af2";
+
+  it("url: suffix-shaped utm_id alone yields null", async () => {
+    expect(
+      await rpc("metric_campaign_id_from_url", { url: `https://x.com/?utm_id=${SUFFIX}` })
+    ).toBeNull();
+  });
+
+  it("url: skips a suffix-shaped utm_id and takes a later clean campaign_id", async () => {
+    expect(
+      await rpc("metric_campaign_id_from_url", {
+        url: `https://x.com/?utm_id=${SUFFIX}&campaign_id=120246787295620187`,
+      })
+    ).toBe("120246787295620187");
+  });
+
+  it("params: suffix-shaped utm_id alone yields null", async () => {
+    expect(
+      await rpc("metric_campaign_id_from_params", { params: { utm_id: SUFFIX } })
+    ).toBeNull();
+  });
+
+  it("params: clean campaign_id wins over a suffix-shaped utm_id", async () => {
+    expect(
+      await rpc("metric_campaign_id_from_params", {
+        params: { utm_id: SUFFIX, campaign_id: "120246787295620187" },
+      })
+    ).toBe("120246787295620187");
+  });
+
+  it("still accepts a plain numeric id and the test client's slug", async () => {
+    expect(
+      await rpc("metric_campaign_id_from_url", { url: "https://x.com/?utm_id=120987654321" })
+    ).toBe("120987654321");
+    expect(
+      await rpc("metric_campaign_id_from_url", { url: "https://x.com/?utm_id=june-test-01" })
+    ).toBe("june-test-01");
+  });
+});

@@ -11,6 +11,13 @@ import {
  * in migrations 20260810150000 + 20260813090000 — raw rows are never paged
  * into JS to be summed. RLS is the tenant guarantee; p_client_id is
  * defense-in-depth.
+ *
+ * Every aggregate helper takes a final optional `productIds` (the L1 product
+ * filter, migration 20261221090100) and always sends it as `p_product_ids`;
+ * null or empty means all products, which is exactly the unfiltered SQL.
+ * Under a filter, spend counts when the ad's campaign is OWNED by a selected
+ * product (`metric_campaign_owner`: the product most of the campaign's
+ * sessions landed on inside the window).
  */
 
 export type AdsTier = "campaign" | "ad";
@@ -44,6 +51,11 @@ export type AdsSummary = {
   spend_untracked_paise: number;
   unattributed_l1_revenue_paise: number;
   unattributed_l1_count: number;
+  /**
+   * Spend in the window whose campaign no product owns (no tracked session in
+   * the window) — left out of a filtered view. Always 0 when unfiltered.
+   */
+  spend_unassigned_paise: number;
 };
 
 export type SpendDailyRow = {
@@ -80,13 +92,12 @@ export async function getAdsBreakdown(
   supabase: SupabaseClient,
   clientId: string,
   state: RangeState,
+  productIds: string[] | null = null,
 ): Promise<AdsBreakdownRow[]> {
-  return rpcRows<AdsBreakdownRow>(
-    supabase,
-    "ads_breakdown",
-    clientId,
-    rangeRpcArgsWithL2(state),
-  );
+  return rpcRows<AdsBreakdownRow>(supabase, "ads_breakdown", clientId, {
+    ...rangeRpcArgsWithL2(state),
+    p_product_ids: productIds,
+  });
 }
 
 /** Spend and unattributed L1 only — no L2 arm, so no L2 window to pass. */
@@ -94,19 +105,19 @@ export async function getAdsSummary(
   supabase: SupabaseClient,
   clientId: string,
   state: RangeState,
+  productIds: string[] | null = null,
 ): Promise<AdsSummary> {
-  const rows = await rpcRows<AdsSummary>(
-    supabase,
-    "ads_summary",
-    clientId,
-    rangeRpcArgs(state),
-  );
+  const rows = await rpcRows<AdsSummary>(supabase, "ads_summary", clientId, {
+    ...rangeRpcArgs(state),
+    p_product_ids: productIds,
+  });
   return (
     rows[0] ?? {
       spend_paise: 0,
       spend_untracked_paise: 0,
       unattributed_l1_revenue_paise: 0,
       unattributed_l1_count: 0,
+      spend_unassigned_paise: 0,
     }
   );
 }
@@ -115,13 +126,12 @@ export async function getSpendDaily(
   supabase: SupabaseClient,
   clientId: string,
   state: RangeState,
+  productIds: string[] | null = null,
 ): Promise<SpendDailyRow[]> {
-  return rpcRows<SpendDailyRow>(
-    supabase,
-    "overview_spend_daily",
-    clientId,
-    rangeRpcArgs(state),
-  );
+  return rpcRows<SpendDailyRow>(supabase, "overview_spend_daily", clientId, {
+    ...rangeRpcArgs(state),
+    p_product_ids: productIds,
+  });
 }
 
 /**

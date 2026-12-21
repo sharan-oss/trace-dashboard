@@ -18,6 +18,13 @@ import { rangeToDays, type RangePreset } from "@/lib/range";
  * in the window, with their value counted in full even when the upsell lands
  * after it. CAC and LTV therefore describe the same people, which is what makes
  * LTV:CAC honest (design doc 2026-08-16).
+ *
+ * Every aggregate helper takes a final optional `productIds` (the L1 product
+ * filter, migrations 20261221090000 + 20261221090100) and always sends it as
+ * `p_product_ids`; null or empty means all products, which is exactly the
+ * unfiltered SQL. The cohort narrows to customers whose first purchase was a
+ * selected product; spend to campaigns owned by one (`metric_campaign_owner`),
+ * the same rule as the Ads section, so CAC here and spend there agree.
  */
 
 export type CustomersKpis = {
@@ -34,6 +41,11 @@ export type CustomersKpis = {
   l2_rows: number;
   l2_first_day: string | null;
   l2_last_day: string | null;
+  /**
+   * Spend in the window whose campaign no product owns — left out of a
+   * filtered CAC. Always 0 when unfiltered.
+   */
+  spend_unassigned_paise: number;
 };
 
 export type CustomersByAdRow = {
@@ -81,10 +93,12 @@ export async function getCustomersKpis(
   supabase: SupabaseClient,
   clientId: string,
   preset: RangePreset,
+  productIds: string[] | null = null,
 ): Promise<CustomersKpis> {
   const rows = await rpcRows<CustomersKpis>(supabase, "customers_kpis", {
     p_client_id: clientId,
     p_days: rangeToDays(preset),
+    p_product_ids: productIds,
   });
   return (
     rows[0] ?? {
@@ -97,6 +111,7 @@ export async function getCustomersKpis(
       l2_rows: 0,
       l2_first_day: null,
       l2_last_day: null,
+      spend_unassigned_paise: 0,
     }
   );
 }
@@ -105,10 +120,12 @@ export async function getCustomersByAd(
   supabase: SupabaseClient,
   clientId: string,
   preset: RangePreset,
+  productIds: string[] | null = null,
 ): Promise<CustomersByAdRow[]> {
   return rpcRows<CustomersByAdRow>(supabase, "customers_by_ad", {
     p_client_id: clientId,
     p_days: rangeToDays(preset),
+    p_product_ids: productIds,
   });
 }
 

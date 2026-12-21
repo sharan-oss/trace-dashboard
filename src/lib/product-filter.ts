@@ -139,13 +139,27 @@ export function hasFilteredActivity(row: CardActivity | undefined): boolean {
 /**
  * The quiet note under a spend or L2 figure when a filter left money out
  * because no product could claim it. Null — render nothing — when the filter
- * is off or nothing was left out.
+ * is off or less than ₹1 was left out (formatINR shows whole rupees, so a few
+ * paise would otherwise read "₹0 … left out").
  */
 export function unassignedNote(
   what: "spend" | "L2",
   paise: number,
   filter: ProductFilter,
 ): string | null {
-  if (filter.ids == null || !(paise > 0)) return null;
+  if (filter.ids == null || !(Math.round(paise / 100) >= 1)) return null;
   return `${formatINR(paise)} of ${what} isn't tied to a product and is left out.`;
+}
+
+/**
+ * The current query string (no leading `?`) with `products` removed, or null
+ * when there is no `products` param to remove. Used on a client switch: product
+ * slugs are unique only within one client, so a filter must never follow the
+ * user into another client's data.
+ */
+export function withoutProductsParam(currentSearch: string): string | null {
+  const params = new URLSearchParams(currentSearch);
+  if (!params.has(PRODUCTS_PARAM)) return null;
+  params.delete(PRODUCTS_PARAM);
+  return params.toString();
 }

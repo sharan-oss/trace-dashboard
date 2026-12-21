@@ -1,7 +1,8 @@
 "use client";
 
+import { usePathname, useSearchParams } from "next/navigation";
 import { useOptimistic } from "react";
-import { useRunPending } from "@/components/navigation/pending-navigation";
+import { usePendingRouter, useRunPending } from "@/components/navigation/pending-navigation";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { selectClient } from "@/app/(dashboard)/actions";
 import {
@@ -10,6 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { withoutProductsParam } from "@/lib/product-filter";
 import type { ClientRow } from "@/lib/queries/overview";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +20,9 @@ import { cn } from "@/lib/utils";
  * label, name over a mono id subtitle, check on the active row. Selecting
  * writes the cookie via a server action; every page re-resolves it against
  * the caller's RLS-visible list.
+ *
+ * Selecting also drops `?products=`: product slugs are unique only within one
+ * client, so a filter must never carry into another client's numbers.
  */
 export function ClientSwitcher({
   clients,
@@ -27,6 +32,9 @@ export function ClientSwitcher({
   selectedId: string | null;
 }) {
   const runPending = useRunPending();
+  const router = usePendingRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   // The picked client shows at once; the page dims until its data arrives.
   const [shownId, setShownId] = useOptimistic(selectedId);
   const selected = clients.find((c) => c.id === shownId) ?? null;
@@ -53,6 +61,19 @@ export function ClientSwitcher({
               onClick={() =>
                 runPending(async () => {
                   setShownId(c.id);
+                  // Drop the filter BEFORE the cookie changes. Next's router
+                  // queue runs actions in order (navigations go first, a server
+                  // action waits behind them), so this replace — still on the
+                  // old client's cookie — commits first, and selectClient's
+                  // revalidated render is then for the URL without ?products=.
+                  // The other order would render the new client under the old
+                  // filter until a second navigation landed.
+                  const next = withoutProductsParam(searchParams.toString());
+                  if (next != null) {
+                    router.replace(next === "" ? pathname : `${pathname}?${next}`, {
+                      scroll: false,
+                    });
+                  }
                   await selectClient(c.id);
                 })
               }

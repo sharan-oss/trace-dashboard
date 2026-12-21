@@ -6,6 +6,7 @@ import {
   productFilterLabel,
   serializeProductFilter,
   unassignedNote,
+  withoutProductsParam,
   withProductFilter,
   withProductsParam,
   type ProductOption,
@@ -185,6 +186,11 @@ describe("unassignedNote", () => {
     expect(unassignedNote("spend", 0, on)).toBeNull();
   });
 
+  it("is null below ₹1, which would render as ₹0", () => {
+    expect(unassignedNote("spend", 49, on)).toBeNull();
+    expect(unassignedNote("spend", 50, on)).toBe("₹1 of spend isn't tied to a product and is left out.");
+  });
+
   it("uses the exact copy, money from paise", () => {
     expect(unassignedNote("spend", 1_234_500, on)).toBe(
       "₹12,345 of spend isn't tied to a product and is left out.",
@@ -192,5 +198,26 @@ describe("unassignedNote", () => {
     expect(unassignedNote("L2", 99_900, on)).toBe(
       "₹999 of L2 isn't tied to a product and is left out.",
     );
+  });
+});
+
+describe("withoutProductsParam", () => {
+  it("removes products and keeps every other param", () => {
+    const next = withoutProductsParam("tab=ads&products=mnw-fb,mnw-ga&range=custom&from=2026-12-01&to=2026-12-07");
+    const params = new URLSearchParams(next!);
+    expect(params.has("products")).toBe(false);
+    expect(params.get("tab")).toBe("ads");
+    expect(params.get("range")).toBe("custom");
+    expect(params.get("from")).toBe("2026-12-01");
+    expect(params.get("to")).toBe("2026-12-07");
+  });
+
+  it("is an empty query when products was the only param", () => {
+    expect(withoutProductsParam("products=mnw-fb")).toBe("");
+  });
+
+  it("is null when there is nothing to remove", () => {
+    expect(withoutProductsParam("tab=people&page=2")).toBeNull();
+    expect(withoutProductsParam("")).toBeNull();
   });
 });

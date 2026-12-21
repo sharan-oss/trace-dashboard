@@ -14,6 +14,7 @@ import { formatCount, formatPercent } from "@/lib/format";
 import { UNATTRIBUTED_LABEL } from "@/lib/metrics/attribution";
 import { isRateReadable } from "@/lib/metrics/definitions";
 import type { FunnelLens, FunnelSegmentRow } from "@/lib/queries/funnel";
+import { withProductFilter, type ProductFilter } from "@/lib/product-filter";
 import type { RangePreset } from "@/lib/range";
 import { cn } from "@/lib/utils";
 
@@ -80,6 +81,7 @@ export function FunnelSegments({
   lens,
   rows,
   range,
+  productFilter,
   campaignKey,
   campaignLabel,
   creativeMeta,
@@ -87,6 +89,8 @@ export function FunnelSegments({
   lens: FunnelLens;
   rows: FunnelSegmentRow[];
   range: RangePreset;
+  /** Carried onto every lens/drill link, which are built from scratch. */
+  productFilter: ProductFilter;
   /** Set when lens === "ad": the campaign being drilled into. */
   campaignKey: string | null;
   campaignLabel: string | null;
@@ -109,7 +113,7 @@ export function FunnelSegments({
           {lens === "ad" ? (
             <span className="flex flex-wrap items-center gap-2">
               <PendingLink
-                href={`/funnel?lens=campaign&range=${range}`}
+                href={withProductFilter(`/funnel?lens=campaign&range=${range}`, productFilter)}
                 className="flex items-center gap-1 text-sm font-medium text-slate-400 transition-colors hover:text-white"
               >
                 <ArrowLeft size={14} aria-hidden="true" />
@@ -145,7 +149,7 @@ export function FunnelSegments({
             tabs={LENSES.map((l) => ({
               key: l.value,
               label: l.label,
-              href: `/funnel?lens=${l.value}&range=${range}`,
+              href: withProductFilter(`/funnel?lens=${l.value}&range=${range}`, productFilter),
             }))}
           />
         )}
@@ -200,7 +204,10 @@ export function FunnelSegments({
                           />
                         ) : drillable ? (
                           <PendingLink
-                            href={`/funnel?lens=ad&campaign=${encodeURIComponent(row.segment_key as string)}&range=${range}`}
+                            href={withProductFilter(
+                              `/funnel?lens=ad&campaign=${encodeURIComponent(row.segment_key as string)}&range=${range}`,
+                              productFilter,
+                            )}
                             className="font-medium text-white hover:text-indigo-300"
                             title={label as string}
                           >

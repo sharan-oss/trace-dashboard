@@ -18,6 +18,7 @@ import { RecordPaymentSheet } from "@/components/customers/record-payment-sheet"
 import { TopCustomersStrip } from "@/components/customers/top-customers-strip";
 import { ValueConcentrationBar } from "@/components/customers/value-concentration-bar";
 import { DateRangePicker } from "@/components/date-range-picker";
+import { ProductFilter } from "@/components/product-filter";
 import { KpiTile } from "@/components/overview/kpi-tile";
 import { BentoGrid } from "@/components/ui/bento-grid";
 import { buttonVariants } from "@/components/ui/button";
@@ -57,7 +58,13 @@ import {
   getLastManualProduct,
   type CustomerHit,
 } from "@/lib/queries/manual-payments";
-import { getClients, istToday } from "@/lib/queries/overview";
+import { getClients, getProducts, istToday } from "@/lib/queries/overview";
+import {
+  parseProductFilter,
+  unassignedNote,
+  type ProductFilter as ProductFilterState,
+  type ProductOption,
+} from "@/lib/product-filter";
 import { parseRangeParam, presetState, type RangePreset } from "@/lib/range";
 import { createServerClient } from "@/lib/supabase/server";
 
@@ -107,12 +114,16 @@ function CustomersHeader({
   caption,
   preset,
   recordHref,
+  products,
+  filter,
 }: {
   clientName: string;
   caption: string;
   preset: RangePreset;
   /** Null when the caller may not record for this client. */
   recordHref: string | null;
+  products: ProductOption[];
+  filter: ProductFilterState;
 }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-3">
@@ -133,6 +144,7 @@ function CustomersHeader({
             Record payment
           </PendingLink>
         )}
+        <ProductFilter products={products} selectedSlugs={filter.slugs} />
         <DateRangePicker state={presetState(preset)} />
       </div>
     </header>
@@ -181,6 +193,7 @@ export default async function CustomersPage({
     page?: string | string[];
     customer?: string | string[];
     record?: string | string[];
+    products?: string | string[];
   }>;
 }) {
   const params = await searchParams;
@@ -210,7 +223,11 @@ export default async function CustomersPage({
   }
 
   // Who may write. RLS is the real gate; these only decide what to render.
-  const identity = await getIdentity();
+  const [identity, products] = await Promise.all([
+    getIdentity(),
+    getProducts(supabase, selected.id),
+  ]);
+  const filter = parseProductFilter(params.products, products);
   const canRecord =
     identity != null && (identity.isAdmin || identity.clientId === selected.id);
   const canVoid = identity?.isAdmin === true;
@@ -252,7 +269,7 @@ export default async function CustomersPage({
         dir,
         repeatOnly,
         page: pageNum,
-      }),
+      }, filter.ids),
       customerId != null
         ? getCustomerDetail(supabase, customerId)
         : Promise.resolve(null),
@@ -270,9 +287,11 @@ export default async function CustomersPage({
           caption="people who first bought in this range, valued in full"
           preset={preset}
           recordHref={recordHref}
+          products={products}
+          filter={filter}
         />
 
-        <CustomersTabs active="people" range={preset} />
+        <CustomersTabs active="people" range={preset} productFilter={filter} />
 
         <PeopleTable
           rows={rows}
@@ -299,10 +318,10 @@ export default async function CustomersPage({
   }
 
   const [kpis, byAd, ladder, top] = await Promise.all([
-    getCustomersKpis(supabase, selected.id, preset),
-    getCustomersByAd(supabase, selected.id, preset),
-    getCustomersLadder(supabase, selected.id, preset),
-    getTopCustomers(supabase, selected.id, preset, TOP_CUSTOMERS),
+    getCustomersKpis(supabase, selected.id, preset, filter.ids),
+    getCustomersByAd(supabase, selected.id, preset, filter.ids),
+    getCustomersLadder(supabase, selected.id, preset, filter.ids),
+    getTopCustomers(supabase, selected.id, preset, TOP_CUSTOMERS, filter.ids),
   ]);
 
   const creativeMeta = await creativeMetaFor(supabase, selected.id, [
@@ -319,13 +338,18 @@ export default async function CustomersPage({
   // The honesty line. LTV:CAC is only as complete as the upsell history behind
   // it, and Love School's import currently covers 10 payments across four weeks
   // — so the ratio is real but understated, and saying so is the difference
-  // between a measurement and a verdict.
+  // between a measurement and a verdict. It describes the import, not the
+  // selected products, so it stays client-wide under a filter and says so.
+  const allProducts = filter.ids != null ? " · all products" : "";
   const coverage =
     kpis.l2_rows > 0
       ? `Upsell import: ${formatCount(kpis.l2_rows)} ${
           kpis.l2_rows === 1 ? "payment" : "payments"
-        }, ${formatDayShort(kpis.l2_first_day)}–${formatDayShort(kpis.l2_last_day)}`
+        }, ${formatDayShort(kpis.l2_first_day)}–${formatDayShort(kpis.l2_last_day)}${allProducts}`
       : "No upsell payments imported — this counts first purchases only";
+  // Spend reaches this tab only through CAC and LTV:CAC; the note sits once,
+  // under CAC, the tile that is spend per customer.
+  const spendNote = unassignedNote("spend", kpis.spend_unassigned_paise, filter);
 
   // Customers acquired inside the last week have not had their upsell window
   // (median ~3 days) fully close, so their lifetime value is not yet meaningful.
@@ -345,9 +369,11 @@ export default async function CustomersPage({
         caption="people who first bought in this range, valued in full"
         preset={preset}
         recordHref={recordHref}
+        products={products}
+        filter={filter}
       />
 
-      <CustomersTabs active="value" range={preset} />
+      <CustomersTabs active="value" range={preset} productFilter={filter} />
 
       <BentoGrid className="auto-rows-[minmax(120px,auto)]">
         <KpiTile
@@ -385,6 +411,7 @@ export default async function CustomersPage({
               ? "No Meta spend in range"
               : "Meta spend per new customer"
           }
+          note={spendNote}
           icon={Target}
         />
         <KpiTile

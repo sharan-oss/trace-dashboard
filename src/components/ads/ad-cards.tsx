@@ -150,6 +150,7 @@ export function AdCards({
   unattributedL2RevenuePaise,
   unattributedL2Count,
   l2WindowLabel = null,
+  spendNote = null,
 }: {
   ads: AdCardData[];
   campaigns: CampaignOption[];
@@ -162,6 +163,8 @@ export function AdCards({
   unattributedL2Count: number;
   /** Set only in split-window mode: which window the L2 figures cover. */
   l2WindowLabel?: string | null;
+  /** Under a product filter: the spend no product could claim, left out of the strip. */
+  spendNote?: string | null;
 }) {
   const router = usePendingRouter();
   const pathname = usePathname();
@@ -435,6 +438,9 @@ export function AdCards({
           Totals reflect the current filters
         </span>
       </div>
+      {spendNote != null && activeCampaign == null && (
+        <p className="-mt-2 px-1 text-xs text-slate-400">{spendNote}</p>
+      )}
 
       {activeCampaign == null &&
         (unattributedL1RevenuePaise > 0 ||

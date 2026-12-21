@@ -16,6 +16,7 @@ import { CampaignsTable } from "@/components/ads/campaigns-table";
 import { SyncNowButton } from "@/components/ads/sync-now-button";
 import { SyncStatusNote } from "@/components/ads/sync-status-note";
 import { DateRangePicker } from "@/components/date-range-picker";
+import { ProductFilter } from "@/components/product-filter";
 import { KpiTile } from "@/components/overview/kpi-tile";
 import { BentoGrid } from "@/components/ui/bento-grid";
 import { CLIENT_COOKIE, resolveSelectedClient } from "@/lib/client-selection";
@@ -47,8 +48,16 @@ import {
 import {
   getClients,
   getOverviewKpis,
+  getProducts,
   hasExternalPayments,
 } from "@/lib/queries/overview";
+import {
+  hasFilteredActivity,
+  parseProductFilter,
+  unassignedNote,
+  withProductFilter,
+  type ProductSearchParams,
+} from "@/lib/product-filter";
 import {
   parseRangeState,
   serializeRangeState,
@@ -93,14 +102,24 @@ async function signThumbnails(
  */
 type UnlinkedCard = Omit<AdCardData, "adsManagerUrl">;
 
+/**
+ * `filtered`: a product filter is on. The dimension lists every ad the client
+ * has, across all products, so ads the filtered breakdown gives no spend,
+ * sessions or sale are dropped — otherwise the other funnel's ads would show
+ * as rows of zeros. Unfiltered output is unchanged.
+ */
 function mergeCards(
   dimension: AdDimensionRow[],
   breakdown: AdsBreakdownRow[],
   thumbnails: Map<string, string>,
+  filtered: boolean,
 ): UnlinkedCard[] {
-  const adRows = breakdown.filter((r) => r.tier === "ad" && r.ad_key != null);
+  const adRows = breakdown.filter(
+    (r) => r.tier === "ad" && r.ad_key != null && (!filtered || hasFilteredActivity(r)),
+  );
   const byKey = new Map(adRows.map((r) => [r.ad_key as string, r]));
-  const cards: UnlinkedCard[] = dimension.map((d) => {
+  const shown = filtered ? dimension.filter((d) => byKey.has(d.meta_ad_id)) : dimension;
+  const cards: UnlinkedCard[] = shown.map((d) => {
     const b = byKey.get(d.meta_ad_id);
     return {
       adKey: d.meta_ad_id,
@@ -158,7 +177,7 @@ export default async function AdsPage({
   searchParams,
 }: {
   searchParams: Promise<
-    RangeSearchParams & {
+    RangeSearchParams & ProductSearchParams & {
       tab?: string | string[];
       campaign?: string | string[];
     }
@@ -166,8 +185,6 @@ export default async function AdsPage({
 }) {
   const params = await searchParams;
   const state = parseRangeState(params);
-  // Links built from scratch below would otherwise drop the window entirely.
-  const rangeQuery = serializeRangeState(state);
   const l2WindowLabel =
     state.l2 == null ? null : formatDayRange(state.l2.from, state.l2.to);
   const tab: AdsTab = first(params.tab) === "ads" ? "ads" : "campaigns";
@@ -195,7 +212,14 @@ export default async function AdsPage({
     );
   }
 
-  const accounts = await getAdAccountsSyncStatus(supabase, selected.id);
+  const [accounts, products] = await Promise.all([
+    getAdAccountsSyncStatus(supabase, selected.id),
+    getProducts(supabase, selected.id),
+  ]);
+  const filter = parseProductFilter(params.products, products);
+  // Links built from scratch below would otherwise drop the window and the
+  // product filter entirely. Always non-empty: the range key is always set.
+  const rangeQuery = withProductFilter(`?${serializeRangeState(state)}`, filter).slice(1);
 
   // Empty state: no Meta ad account mapped for this client. Mapping is an
   // admin action via the sync API for now; self-serve Connect arrives after
@@ -224,14 +248,14 @@ export default async function AdsPage({
   }
 
   const [summary, breakdown, hasL2] = await Promise.all([
-    getAdsSummary(supabase, selected.id, state),
-    getAdsBreakdown(supabase, selected.id, state),
+    getAdsSummary(supabase, selected.id, state, filter.ids),
+    getAdsBreakdown(supabase, selected.id, state, filter.ids),
     hasExternalPayments(supabase, selected.id),
   ]);
 
   let view: React.ReactNode;
   if (tab === "campaigns") {
-    const kpis = await getOverviewKpis(supabase, selected.id, state);
+    const kpis = await getOverviewKpis(supabase, selected.id, state, filter.ids);
     const totalRevenue = kpis.l1_revenue_paise + kpis.l2_revenue_paise;
     const roasValue = roas(totalRevenue, summary.spend_paise);
     const cpaValue = cpa(summary.spend_paise, kpis.l1_paid_count);
@@ -243,6 +267,7 @@ export default async function AdsPage({
             label={META_SPEND_LABEL}
             value={formatINR(summary.spend_paise)}
             caption="Reported by Meta — never includes other channels"
+            note={unassignedNote("spend", summary.spend_unassigned_paise, filter)}
             icon={Megaphone}
           />
           <KpiTile
@@ -308,7 +333,7 @@ export default async function AdsPage({
     // Links resolve here, on the server: AdCards is a client component and a
     // resolver function cannot cross that boundary (see withAdsManagerLinks).
     const cards = withAdsManagerLinks(
-      mergeCards(dimension, breakdown, thumbnails),
+      mergeCards(dimension, breakdown, thumbnails, filter.ids != null),
       accounts,
     );
     const campaignNames = new Map<string, string>();
@@ -341,6 +366,7 @@ export default async function AdsPage({
         unattributedL2RevenuePaise={unattributedL2.paise}
         unattributedL2Count={unattributedL2.count}
         l2WindowLabel={l2WindowLabel}
+        spendNote={unassignedNote("spend", summary.spend_unassigned_paise, filter)}
       />
     );
   }
@@ -352,7 +378,10 @@ export default async function AdsPage({
           <h1 className="text-2xl font-bold text-white">Ads</h1>
           <p className="mt-0.5 text-sm text-slate-400">{selected.name}</p>
         </div>
-        <DateRangePicker state={state} showCustom showL2Toggle={hasL2} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ProductFilter products={products} selectedSlugs={filter.slugs} />
+          <DateRangePicker state={state} showCustom showL2Toggle={hasL2} />
+        </div>
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

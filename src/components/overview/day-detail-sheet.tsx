@@ -7,6 +7,7 @@ import { PendingLink, usePendingRouter } from "@/components/navigation/pending-n
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatCount, formatDayRange, formatDayShort, formatINR } from "@/lib/format";
 import { paymentOrigin } from "@/lib/payment-origin";
+import { withProductsParam } from "@/lib/product-filter";
 import type { DayPaymentRow, RevenueDailyRow } from "@/lib/queries/overview";
 import type { DateWindow } from "@/lib/range";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ function PaymentRow({
   /** Range start; an acquired day before this is the row People omits. */
   earlyThan: string | null;
 }) {
+  const search = useSearchParams().toString();
   const isL2 = row.arm === "l2";
   const origin = paymentOrigin({ external: isL2, source: row.source, method: row.payment_method });
   const early =
@@ -136,7 +138,12 @@ function PaymentRow({
       <PendingLink
         // range=all so the person is guaranteed present in the table behind the
         // sheet; tab=people because CustomerSheet only renders in that branch.
-        href={`/customers?tab=people&range=all&customer=${row.customer_id}`}
+        // The product filter rides along, so the People list behind the sheet
+        // keeps the scope this sheet was opened under.
+        href={withProductsParam(
+          `/customers?tab=people&range=all&customer=${row.customer_id}`,
+          search,
+        )}
         className="group flex items-baseline justify-between gap-3 py-2.5 transition-colors hover:bg-white/3"
       >
         {body}

@@ -1,10 +1,14 @@
 "use client";
 
 import { Filter, LayoutDashboard, Megaphone, Users, UserCog } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { PendingLink, useDestination } from "@/components/navigation/pending-navigation";
 import { isNavItemActive } from "@/lib/navigation/destination";
+import { withProductsParam } from "@/lib/product-filter";
 import { cn } from "@/lib/utils";
 
+// The four dashboard pages share the product filter, so their links carry
+// ?products= from the current URL; the admin Users page has no such filter.
 const ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/ads", label: "Ads", icon: Megaphone },
@@ -21,16 +25,20 @@ const ADMIN_ITEMS = [
 export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
   // The destination, not the rendered path: the highlight moves on click.
   const { pathname } = useDestination();
-  const items = isAdmin ? [...ITEMS, ...ADMIN_ITEMS] : ITEMS;
+  const search = useSearchParams().toString();
+  const items = [
+    ...ITEMS.map((item) => ({ ...item, linkHref: withProductsParam(item.href, search) })),
+    ...(isAdmin ? ADMIN_ITEMS.map((item) => ({ ...item, linkHref: item.href })) : []),
+  ];
 
   return (
     <nav className="flex flex-row gap-1 overflow-x-auto sm:flex-col">
-      {items.map(({ href, label, icon: Icon }) => {
+      {items.map(({ href, linkHref, label, icon: Icon }) => {
         const active = isNavItemActive(href, pathname);
         return (
           <PendingLink
             key={href}
-            href={href}
+            href={linkHref}
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",

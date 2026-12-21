@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/card";
 import { formatCount, formatINR } from "@/lib/format";
 import { groupWithUnattributed } from "@/lib/metrics/attribution";
+import { withProductFilter, type ProductFilter } from "@/lib/product-filter";
 import type { TopAdRow } from "@/lib/queries/overview";
 
 /**
@@ -27,10 +28,13 @@ import type { TopAdRow } from "@/lib/queries/overview";
 export function TopAdsTable({
   rows,
   l2WindowLabel = null,
+  productFilter,
 }: {
   rows: TopAdRow[];
   /** Set only in split-window mode, so the L2 column says which window it covers. */
   l2WindowLabel?: string | null;
+  /** Carried onto the "View all ads" link so /ads opens with the same products. */
+  productFilter: ProductFilter;
 }) {
   const groups = groupWithUnattributed(
     rows,
@@ -147,7 +151,7 @@ export function TopAdsTable({
       </CardContent>
       <CardFooter>
         <PendingLink
-          href="/ads"
+          href={withProductFilter("/ads", productFilter)}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-400 transition-colors hover:text-white"
         >
           View all ads

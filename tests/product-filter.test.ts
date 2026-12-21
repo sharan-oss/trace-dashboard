@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyProductSelection,
+  hasFilteredActivity,
   parseProductFilter,
   productFilterLabel,
   serializeProductFilter,
+  unassignedNote,
+  withProductFilter,
   withProductsParam,
   type ProductOption,
 } from "@/lib/product-filter";
@@ -95,6 +99,98 @@ describe("withProductsParam", () => {
   it("appends to an existing query", () => {
     expect(withProductsParam("/ads?tab=ads", "products=mnw-fb")).toBe(
       "/ads?tab=ads&products=mnw-fb",
+    );
+  });
+});
+
+describe("withProductFilter", () => {
+  const on = { ids: ["a", "b"], slugs: ["mnw-fb", "mnw-ga"] };
+
+  it("leaves the href alone when the filter is off", () => {
+    expect(withProductFilter("/ads?tab=ads", { ids: null, slugs: [] })).toBe("/ads?tab=ads");
+  });
+
+  it("appends to a bare path and to an existing query", () => {
+    expect(withProductFilter("/ads", on)).toBe("/ads?products=mnw-fb,mnw-ga");
+    expect(withProductFilter("/customers?tab=value&range=30d", on)).toBe(
+      "/customers?tab=value&range=30d&products=mnw-fb,mnw-ga",
+    );
+  });
+
+  it("encodes slugs that are not URL-safe", () => {
+    expect(withProductFilter("/", { ids: ["x"], slugs: ["a&b"] })).toBe("/?products=a%26b");
+  });
+});
+
+describe("applyProductSelection", () => {
+  it("sets products and keeps every other param", () => {
+    const next = applyProductSelection("tab=ads&range=7d&campaign=123", ["mnw-ga", "mnw-fb"], P);
+    const params = new URLSearchParams(next!);
+    expect(params.get("products")).toBe("mnw-fb,mnw-ga");
+    expect(params.get("tab")).toBe("ads");
+    expect(params.get("range")).toBe("7d");
+    expect(params.get("campaign")).toBe("123");
+  });
+
+  it("removes the param when nothing or everything is ticked", () => {
+    expect(applyProductSelection("range=7d&products=mnw-fb", [], P)).toBe("range=7d");
+    expect(
+      applyProductSelection("range=7d&products=mnw-fb", ["mnw-fb", "mnw-ga", "maw-fb"], P),
+    ).toBe("range=7d");
+  });
+
+  it("resets the People tab's page when the selection changes", () => {
+    const next = applyProductSelection("tab=people&page=3&q=ram", ["maw-fb"], P);
+    const params = new URLSearchParams(next!);
+    expect(params.has("page")).toBe(false);
+    expect(params.get("q")).toBe("ram");
+    expect(params.get("products")).toBe("maw-fb");
+  });
+
+  it("is null when the selection is unchanged, whatever the tick order", () => {
+    expect(applyProductSelection("tab=people&page=3&products=mnw-ga,mnw-fb", ["mnw-fb", "mnw-ga"], P)).toBeNull();
+    expect(applyProductSelection("range=7d", [], P)).toBeNull();
+    // Selecting everything is the same as the filter being off.
+    expect(applyProductSelection("range=7d", ["mnw-fb", "mnw-ga", "maw-fb"], P)).toBeNull();
+  });
+});
+
+describe("hasFilteredActivity", () => {
+  const zero = {
+    spend_paise: 0,
+    sessions_count: 0,
+    l1_paid_count: 0,
+    l1_revenue_paise: 0,
+    l2_count: 0,
+    l2_revenue_paise: 0,
+  };
+
+  it("is false for an absent row or an all-zero row", () => {
+    expect(hasFilteredActivity(undefined)).toBe(false);
+    expect(hasFilteredActivity(zero)).toBe(false);
+  });
+
+  it("is true when any one of spend, sessions, L1 or L2 is non-zero", () => {
+    for (const key of Object.keys(zero) as (keyof typeof zero)[]) {
+      expect(hasFilteredActivity({ ...zero, [key]: 1 })).toBe(true);
+    }
+  });
+});
+
+describe("unassignedNote", () => {
+  const on = { ids: ["a"], slugs: ["mnw-fb"] };
+
+  it("is null when the filter is off or nothing was left out", () => {
+    expect(unassignedNote("spend", 123_400, { ids: null, slugs: [] })).toBeNull();
+    expect(unassignedNote("spend", 0, on)).toBeNull();
+  });
+
+  it("uses the exact copy, money from paise", () => {
+    expect(unassignedNote("spend", 1_234_500, on)).toBe(
+      "₹12,345 of spend isn't tied to a product and is left out.",
+    );
+    expect(unassignedNote("L2", 99_900, on)).toBe(
+      "₹999 of L2 isn't tied to a product and is left out.",
     );
   });
 });

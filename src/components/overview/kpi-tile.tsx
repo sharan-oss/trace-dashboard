@@ -14,6 +14,7 @@ export function KpiTile({
   value,
   valueSuffix,
   caption,
+  note,
   locked = false,
   hero = false,
   icon: Icon,
@@ -22,6 +23,8 @@ export function KpiTile({
   value: string;
   valueSuffix?: string;
   caption?: string;
+  /** A second, quieter line under the caption — e.g. what a product filter left out. */
+  note?: string | null;
   locked?: boolean;
   hero?: boolean;
   icon?: LucideIcon;
@@ -70,6 +73,7 @@ export function KpiTile({
         {caption != null && (
           <p className="mt-1.5 text-xs text-slate-500">{caption}</p>
         )}
+        {note != null && <p className="mt-1 text-xs text-slate-400">{note}</p>}
       </div>
     </BentoTile>
   );

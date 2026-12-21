@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { BentoGrid } from "@/components/ui/bento-grid";
 import { DateRangePicker } from "@/components/date-range-picker";
+import { ProductFilter } from "@/components/product-filter";
 import { SalesByHourCard } from "@/components/hourly/sales-by-hour-card";
 import { DayDetailSheet } from "@/components/overview/day-detail-sheet";
 import { KpiTile } from "@/components/overview/kpi-tile";
@@ -37,12 +38,18 @@ import {
   getClients,
   getDayPayments,
   getOverviewKpis,
+  getProducts,
   getRevenueDaily,
   getTopAds,
   hasExternalPayments,
   istToday,
   rangeStartDay,
 } from "@/lib/queries/overview";
+import {
+  parseProductFilter,
+  unassignedNote,
+  type ProductSearchParams,
+} from "@/lib/product-filter";
 import {
   l1WindowLabel,
   parseDayParam,
@@ -56,7 +63,7 @@ export const dynamic = "force-dynamic";
 export default async function OverviewPage({
   searchParams,
 }: {
-  searchParams: Promise<RangeSearchParams>;
+  searchParams: Promise<RangeSearchParams & ProductSearchParams>;
 }) {
   const params = await searchParams;
   const state = parseRangeState(params);
@@ -85,18 +92,23 @@ export default async function OverviewPage({
     );
   }
 
+  // The filter resolves slugs against this client's own products, so it has
+  // to be known before any number is fetched.
+  const products = await getProducts(supabase, selected.id);
+  const filter = parseProductFilter(params.products, products);
+
   const [kpis, daily, ads, adsSummary, spendDaily, hasL2, dayRows, hourly] =
     await Promise.all([
-      getOverviewKpis(supabase, selected.id, state),
-      getRevenueDaily(supabase, selected.id, state),
-      getTopAds(supabase, selected.id, state),
-      getAdsSummary(supabase, selected.id, state),
-      getSpendDaily(supabase, selected.id, state),
+      getOverviewKpis(supabase, selected.id, state, filter.ids),
+      getRevenueDaily(supabase, selected.id, state, filter.ids),
+      getTopAds(supabase, selected.id, state, filter.ids),
+      getAdsSummary(supabase, selected.id, state, filter.ids),
+      getSpendDaily(supabase, selected.id, state, filter.ids),
       hasExternalPayments(supabase, selected.id),
       day != null
-        ? getDayPayments(supabase, selected.id, day, state)
+        ? getDayPayments(supabase, selected.id, day, state, filter.ids)
         : Promise.resolve(null),
-      getSalesByHour(supabase, selected.id, state),
+      getSalesByHour(supabase, selected.id, state, filter.ids),
     ]);
   const cpaValue = cpa(adsSummary.spend_paise, kpis.l1_paid_count);
 
@@ -130,7 +142,10 @@ export default async function OverviewPage({
           <h1 className="text-2xl font-bold text-white">Overview</h1>
           <p className="mt-0.5 text-sm text-slate-400">{selected.name}</p>
         </div>
-        <DateRangePicker state={state} showCustom showL2Toggle={hasL2} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ProductFilter products={products} selectedSlugs={filter.slugs} />
+          <DateRangePicker state={state} showCustom showL2Toggle={hasL2} />
+        </div>
       </header>
 
       <BentoGrid className="auto-rows-[minmax(120px,auto)]">
@@ -138,6 +153,7 @@ export default async function OverviewPage({
           label={META_SPEND_LABEL}
           value={formatINR(adsSummary.spend_paise)}
           caption="Reported by Meta — never includes other channels"
+          note={unassignedNote("spend", adsSummary.spend_unassigned_paise, filter)}
           icon={Megaphone}
         />
         <KpiTile
@@ -157,6 +173,7 @@ export default async function OverviewPage({
               ? "Partial import — backfill pending"
               : `Paid ${l2WindowLabel} · buyers acquired in the main range`
           }
+          note={unassignedNote("L2", kpis.l2_unassigned_paise, filter)}
           icon={TrendingUp}
           hero
         />
@@ -193,7 +210,7 @@ export default async function OverviewPage({
         rangeLabel={l1WindowLabel(state)}
       />
 
-      <TopAdsTable rows={ads} l2WindowLabel={l2WindowLabel} />
+      <TopAdsTable rows={ads} l2WindowLabel={l2WindowLabel} productFilter={filter} />
 
       {day != null && dayRows != null && (
         <DayDetailSheet

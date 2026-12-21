@@ -4,6 +4,7 @@ import { FunnelSegments } from "@/components/funnel/funnel-segments";
 import { FunnelStages } from "@/components/funnel/funnel-stages";
 import { WastedClicksStrip } from "@/components/funnel/wasted-clicks-strip";
 import { DateRangePicker } from "@/components/date-range-picker";
+import { ProductFilter } from "@/components/product-filter";
 import { SalesByHourCard } from "@/components/hourly/sales-by-hour-card";
 import { CLIENT_COOKIE, resolveSelectedClient } from "@/lib/client-selection";
 import { getAdCreativeMeta, type AdCreativeMeta } from "@/lib/creatives";
@@ -13,7 +14,8 @@ import {
   type FunnelLens,
 } from "@/lib/queries/funnel";
 import { getSalesByHour } from "@/lib/queries/hourly";
-import { getClients } from "@/lib/queries/overview";
+import { getClients, getProducts } from "@/lib/queries/overview";
+import { parseProductFilter } from "@/lib/product-filter";
 import { l1WindowLabel, parseRangeParam, presetState } from "@/lib/range";
 import { createServerClient } from "@/lib/supabase/server";
 
@@ -41,6 +43,7 @@ export default async function FunnelPage({
     range?: string | string[];
     lens?: string | string[];
     campaign?: string | string[];
+    products?: string | string[];
   }>;
 }) {
   const params = await searchParams;
@@ -77,16 +80,22 @@ export default async function FunnelPage({
     );
   }
 
+  // The filter resolves slugs against this client's own products, so it has
+  // to be known before any number is fetched.
+  const products = await getProducts(supabase, selected.id);
+  const filter = parseProductFilter(params.products, products);
+
   const [overview, segments, hourly] = await Promise.all([
-    getFunnelOverview(supabase, selected.id, preset),
+    getFunnelOverview(supabase, selected.id, preset, filter.ids),
     getFunnelBreakdown(
       supabase,
       selected.id,
       preset,
       lens,
       lens === "ad" ? (campaignParam as string) : undefined,
+      filter.ids,
     ),
-    getSalesByHour(supabase, selected.id, rangeState),
+    getSalesByHour(supabase, selected.id, rangeState, filter.ids),
   ]);
 
   // Creative previews and the drill header's campaign name — only needed on
@@ -120,7 +129,10 @@ export default async function FunnelPage({
             {selected.name} · from click to payment, stage by stage
           </p>
         </div>
-        <DateRangePicker state={rangeState} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ProductFilter products={products} selectedSlugs={filter.slugs} />
+          <DateRangePicker state={rangeState} />
+        </div>
       </header>
 
       <FunnelStages overview={overview} />
@@ -138,6 +150,7 @@ export default async function FunnelPage({
         lens={lens}
         rows={segments}
         range={preset}
+        productFilter={filter}
         campaignKey={lens === "ad" ? campaignParam : null}
         campaignLabel={campaignLabel}
         creativeMeta={creativeMeta}

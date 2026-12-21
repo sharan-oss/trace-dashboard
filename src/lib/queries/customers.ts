@@ -116,10 +116,12 @@ export async function getCustomersLadder(
   supabase: SupabaseClient,
   clientId: string,
   preset: RangePreset,
+  productIds: string[] | null = null,
 ): Promise<CustomersLadderRow[]> {
   return rpcRows<CustomersLadderRow>(supabase, "customers_ladder", {
     p_client_id: clientId,
     p_days: rangeToDays(preset),
+    p_product_ids: productIds,
   });
 }
 
@@ -128,11 +130,13 @@ export async function getTopCustomers(
   clientId: string,
   preset: RangePreset,
   limit = 8,
+  productIds: string[] | null = null,
 ): Promise<TopCustomerRow[]> {
   return rpcRows<TopCustomerRow>(supabase, "customers_top", {
     p_client_id: clientId,
     p_days: rangeToDays(preset),
     p_limit: limit,
+    p_product_ids: productIds,
   });
 }
 
@@ -185,13 +189,16 @@ const SORT_COLUMN: Record<PeopleSort, string> = {
  * 1000-row cap is designed out rather than worked around. The cohort filter
  * reuses rangeStartDay(), which mirrors the SQL `today - (p_days - 1)` rule,
  * so this page and the Value tab's RPCs can never disagree about who is in
- * the cohort (asserted by test).
+ * the cohort (asserted by test). `productIds` narrows the cohort to customers
+ * whose first purchase was one of those products (`l1_product_id`), the same
+ * rule as the RPCs; null or empty means all products.
  */
 export async function getCustomersPage(
   supabase: SupabaseClient,
   clientId: string,
   preset: RangePreset,
   opts: PeoplePageOpts,
+  productIds: string[] | null = null,
 ): Promise<CustomersPage> {
   let query = supabase
     .from("v_customers_attributed")
@@ -203,6 +210,10 @@ export async function getCustomersPage(
 
   const fromDay = rangeStartDay(preset, istToday());
   if (fromDay != null) query = query.gte("acquired_day_ist", fromDay);
+
+  if (productIds != null && productIds.length > 0) {
+    query = query.in("l1_product_id", productIds);
+  }
 
   if (opts.repeatOnly) query = query.eq("is_repeat", true);
 

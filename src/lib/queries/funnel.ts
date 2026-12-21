@@ -6,7 +6,8 @@ import { rangeToDays, type RangePreset } from "@/lib/range";
  * migration 20260816100000, which compose v_funnel_by_session with sessions
  * and v_sessions_attributed at read time — the funnel view itself stays pure
  * stages-per-session. Counts only; every ratio is computed in TS through the
- * null-safe ratio() family.
+ * null-safe ratio() family. Both take a final optional `productIds` (the L1
+ * product filter on the session's product; null = all products).
  */
 
 export type FunnelLens = "campaign" | "page" | "product" | "ad";
@@ -43,10 +44,12 @@ export async function getFunnelOverview(
   supabase: SupabaseClient,
   clientId: string,
   preset: RangePreset,
+  productIds: string[] | null = null,
 ): Promise<FunnelOverview> {
   const { data, error } = await supabase.rpc("funnel_overview", {
     p_client_id: clientId,
     p_days: rangeToDays(preset),
+    p_product_ids: productIds,
   });
   if (error) throw new Error(`funnel_overview failed: ${error.message}`);
   const rows = (data ?? []) as FunnelOverview[];
@@ -76,12 +79,14 @@ export async function getFunnelBreakdown(
   preset: RangePreset,
   lens: FunnelLens,
   campaign?: string,
+  productIds: string[] | null = null,
 ): Promise<FunnelSegmentRow[]> {
   const { data, error } = await supabase.rpc("funnel_breakdown", {
     p_client_id: clientId,
     p_days: rangeToDays(preset),
     p_dimension: lens,
     p_campaign: campaign ?? null,
+    p_product_ids: productIds,
   });
   if (error) throw new Error(`funnel_breakdown(${lens}) failed: ${error.message}`);
   return (data ?? []) as FunnelSegmentRow[];

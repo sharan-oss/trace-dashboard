@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ProductOption } from "@/lib/product-filter";
 import {
   rangeRpcArgs,
   rangeRpcArgsWithL2,
@@ -13,6 +14,10 @@ import {
  * into JS to be summed. All functions run through whatever RLS-scoped client
  * they are handed; the p_client_id argument is defense-in-depth, RLS is the
  * guarantee.
+ *
+ * Every aggregate helper takes a final optional `productIds` (the L1 product
+ * filter, migration 20261221090000) and always sends it as `p_product_ids`;
+ * null or empty means all products, which is exactly the unfiltered SQL.
  */
 
 export type OverviewKpis = {
@@ -21,6 +26,11 @@ export type OverviewKpis = {
   l2_revenue_paise: number;
   l2_count: number;
   sessions_count: number;
+  /**
+   * L2 in the window with no first-purchase product (no linked customer, or an
+   * L2-only customer) — left out of a filtered view. Always 0 when unfiltered.
+   */
+  l2_unassigned_paise: number;
 };
 
 export type RevenueDailyRow = {
@@ -53,12 +63,14 @@ async function rpcRows<T>(
   fn: string,
   clientId: string,
   state: RangeState,
+  productIds: string[] | null,
   extra: Record<string, unknown> = {},
 ): Promise<T[]> {
   const { data, error } = await supabase.rpc(fn, {
     p_client_id: clientId,
     ...rangeRpcArgsWithL2(state),
     ...extra,
+    p_product_ids: productIds,
   });
   if (error) throw new Error(`${fn} failed: ${error.message}`);
   return (data ?? []) as T[];
@@ -68,8 +80,15 @@ export async function getOverviewKpis(
   supabase: SupabaseClient,
   clientId: string,
   state: RangeState,
+  productIds: string[] | null = null,
 ): Promise<OverviewKpis> {
-  const rows = await rpcRows<OverviewKpis>(supabase, "overview_kpis", clientId, state);
+  const rows = await rpcRows<OverviewKpis>(
+    supabase,
+    "overview_kpis",
+    clientId,
+    state,
+    productIds,
+  );
   return (
     rows[0] ?? {
       l1_revenue_paise: 0,
@@ -77,6 +96,7 @@ export async function getOverviewKpis(
       l2_revenue_paise: 0,
       l2_count: 0,
       sessions_count: 0,
+      l2_unassigned_paise: 0,
     }
   );
 }
@@ -85,16 +105,24 @@ export async function getRevenueDaily(
   supabase: SupabaseClient,
   clientId: string,
   state: RangeState,
+  productIds: string[] | null = null,
 ): Promise<RevenueDailyRow[]> {
-  return rpcRows<RevenueDailyRow>(supabase, "overview_revenue_daily", clientId, state);
+  return rpcRows<RevenueDailyRow>(
+    supabase,
+    "overview_revenue_daily",
+    clientId,
+    state,
+    productIds,
+  );
 }
 
 export async function getTopAds(
   supabase: SupabaseClient,
   clientId: string,
   state: RangeState,
+  productIds: string[] | null = null,
 ): Promise<TopAdRow[]> {
-  return rpcRows<TopAdRow>(supabase, "overview_top_ads", clientId, state);
+  return rpcRows<TopAdRow>(supabase, "overview_top_ads", clientId, state, productIds);
 }
 
 export type DayPaymentArm = "l1" | "l2";
@@ -144,12 +172,14 @@ export async function getDayPayments(
   clientId: string,
   day: string,
   state: RangeState,
+  productIds: string[] | null = null,
 ): Promise<DayPaymentRow[]> {
   return rpcRows<DayPaymentRow>(
     supabase,
     "overview_day_payments",
     clientId,
     state,
+    productIds,
     { p_day: day, p_limit: DAY_PAYMENTS_LIMIT },
   );
 }
@@ -185,6 +215,25 @@ export async function getClients(supabase: SupabaseClient): Promise<ClientRow[]>
     .order("name");
   if (error) throw new Error(`clients read failed: ${error.message}`);
   return data ?? [];
+}
+
+/**
+ * The client's Trace products, for the product filter: id, slug and name only,
+ * in catalogue order (created_at, id as the tiebreak so the order is stable).
+ * RLS scopes the read; the client_id filter is defense-in-depth.
+ */
+export async function getProducts(
+  supabase: SupabaseClient,
+  clientId: string,
+): Promise<ProductOption[]> {
+  const { data, error } = await supabase
+    .from("products")
+    .select("id, slug, name")
+    .eq("client_id", clientId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) throw new Error(`products read failed: ${error.message}`);
+  return (data ?? []) as ProductOption[];
 }
 
 const DAY_MS = 86_400_000;

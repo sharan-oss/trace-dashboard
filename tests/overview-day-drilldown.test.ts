@@ -248,7 +248,8 @@ describe("overview_day_payments — predicates", () => {
         }
       }
     });
-  });
+    // One call per day with an L2 sale, so it grows with history (37 s on 2026-12-22).
+  }, 90_000);
 
   it("orders by arm, then amount descending", async () => {
     const admin = await adminClient();

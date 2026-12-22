@@ -118,3 +118,30 @@ all customers MNW 1846 | 1978
 ## Live tests, 2026-12-22
 
 Eight read-only files run in turn: 125 of 137 tests pass. Eleven failures are timeouts: `funnel_breakdown` page lens (3), `funnel_overview` (2), a separate L2 window (5), and one drill-down test that hit its own 30 s limit. The twelfth is the `customers-rpcs` cohort test already listed in STATUS. Because two of the new filter tests stop at the page lens, their later checks (product lens and day payments, "all ticked equals none ticked") have not run.
+
+## Speed fix applied, 2026-12-22
+
+Migration `20261222090000_speed_funnel_and_l2_window.sql`, live as `speed_funnel_and_l2_window`. The four replaced bodies match the file by md5; one signature each; anon still has no execute.
+
+**Same results, old against new:** `overview_kpis` 6 of 6, `overview_revenue_daily` 6 of 6, `overview_day_payments` 8 of 8, `funnel_breakdown` 5 of 5, all compared before applying, for Astro Arun Pandit. The old all-time "page" lens was too slow to compare on every setting.
+
+**Live, through RLS, Astro Arun Pandit, one call at a time (ms, two runs):**
+
+| Call | No filter | MNW ticked |
+|---|---|---|
+| Funnel page, 30d | 7090, 3299 | 3222, 2569 |
+| Funnel page, all-time | 2509, 2973 | 4143, 2364 |
+| Funnel product, 30d | 860, 1941 | 3159, 717 |
+| Funnel product, all-time | 810, 3481 | 2253, 1022 |
+| Funnel campaign, 30d | 1840, 1730 | 1857, 1687 |
+| Funnel campaign, all-time | 1795, 1742 | 1621, 1570 |
+| Funnel ad drill, 30d | 1877, 1793 | |
+| funnel_overview, all-time | 1021, 769 | |
+| overview_kpis, 30d + full L2 window | 1281, 1134 | |
+| overview_kpis, all-time + full L2 window | 1119, 1133 | |
+| overview_revenue_daily, 30d + full L2 window | 262, 292 | |
+| overview_revenue_daily, all-time + full L2 window | 263, 253 | |
+
+The 7090 was the first funnel call of the run. A cold first load can still come close to the 8 s limit, because the session data has to be read from disk.
+
+**Live tests:** `product-filter-rpcs` 35 of 35 (including the checks that had never run), `funnel-rpcs` 14 of 14, `overview-rpcs` 25 of 25, `overview-day-drilldown` 11 of 12. The one failure hit the test's own 30 s limit, not a database timeout; it makes one call per day with an L2 sale, passes in 37 s, and now has a 90 s limit.

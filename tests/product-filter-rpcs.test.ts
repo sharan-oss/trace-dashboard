@@ -239,10 +239,8 @@ describe("product filter — nothing selected equals every product selected", ()
           rows
             .filter((r) => r.l1_revenue_paise !== 0)
             .map((r) => [r.day, r.l1_revenue_paise]);
-        const [off, all] = await Promise.all([
-          getRevenueDaily(admin, clientId, state),
-          getRevenueDaily(admin, clientId, state, ids),
-        ]);
+        const off = await getRevenueDaily(admin, clientId, state);
+        const all = await getRevenueDaily(admin, clientId, state, ids);
         expect(l1ByDay(all)).toEqual(l1ByDay(off));
       });
       await attemptStable(async () => {
@@ -251,32 +249,24 @@ describe("product filter — nothing selected equals every product selected", ()
             .filter((r) => r.l1_revenue_paise !== 0 || r.customers_count !== 0)
             .map((r) => [r.ad_key, r.l1_revenue_paise, r.customers_count])
             .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-        const [off, all] = await Promise.all([
-          getTopAds(admin, clientId, state),
-          getTopAds(admin, clientId, state, ids),
-        ]);
+        const off = await getTopAds(admin, clientId, state);
+        const all = await getTopAds(admin, clientId, state, ids);
         expect(l1ByAd(all)).toEqual(l1ByAd(off));
       });
       await attemptStable(async () => {
-        const [off, all] = await Promise.all([
-          getSalesByHour(admin, clientId, state),
-          getSalesByHour(admin, clientId, state, ids),
-        ]);
+        const off = await getSalesByHour(admin, clientId, state);
+        const all = await getSalesByHour(admin, clientId, state, ids);
         expect(all).toEqual(off);
       });
       await attemptStable(async () => {
-        const [off, all] = await Promise.all([
-          getFunnelOverview(admin, clientId, preset),
-          getFunnelOverview(admin, clientId, preset, ids),
-        ]);
+        const off = await getFunnelOverview(admin, clientId, preset);
+        const all = await getFunnelOverview(admin, clientId, preset, ids);
         expect(all).toEqual(off);
       });
       for (const lens of ["campaign", "page", "product"] as const) {
         await attemptStable(async () => {
-          const [off, all] = await Promise.all([
-            getFunnelBreakdown(admin, clientId, preset, lens),
-            getFunnelBreakdown(admin, clientId, preset, lens, undefined, ids),
-          ]);
+          const off = await getFunnelBreakdown(admin, clientId, preset, lens);
+          const all = await getFunnelBreakdown(admin, clientId, preset, lens, undefined, ids);
           expect(all).toEqual(off);
         });
       }
@@ -287,10 +277,8 @@ describe("product filter — nothing selected equals every product selected", ()
         expect(topDay?.l1_revenue_paise ?? 0).toBeGreaterThan(0);
         const l1Rows = (rows: DayPaymentRow[]) =>
           rows.filter((r) => r.arm === "l1");
-        const [off, all] = await Promise.all([
-          getDayPayments(admin, clientId, topDay.day, state),
-          getDayPayments(admin, clientId, topDay.day, state, ids),
-        ]);
+        const off = await getDayPayments(admin, clientId, topDay.day, state);
+        const all = await getDayPayments(admin, clientId, topDay.day, state, ids);
         expect(l1Rows(off).length).toBeGreaterThan(0);
         expect(l1Rows(all)).toEqual(l1Rows(off));
       });

@@ -12,7 +12,8 @@ import {
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatCount, formatINR } from "@/lib/format";
 import { UNATTRIBUTED_LABEL } from "@/lib/metrics/attribution";
-import { cpa, roas } from "@/lib/metrics/definitions";
+import { roas } from "@/lib/metrics/definitions";
+import { cpaUnderFilter } from "@/lib/product-filter";
 import type { AdsBreakdownRow } from "@/lib/queries/ads";
 
 /**
@@ -38,6 +39,8 @@ type Props = {
   rangeQuery: string;
   /** Set only in split-window mode: which window the L2 column covers. */
   l2WindowLabel?: string | null;
+  /** A product filter is on: a row with no spend then has no CPA. */
+  filtered?: boolean;
   spendUntrackedPaise: number;
   unattributedL1RevenuePaise: number;
   unattributedL1Count: number;
@@ -82,6 +85,7 @@ export function CampaignsTable({
   rows,
   rangeQuery,
   l2WindowLabel = null,
+  filtered = false,
   spendUntrackedPaise,
   unattributedL1RevenuePaise,
   unattributedL1Count,
@@ -128,7 +132,7 @@ export function CampaignsTable({
               const label = row.campaign_name ?? row.campaign_key ?? UNATTRIBUTED_LABEL;
               const totalRevenue = row.l1_revenue_paise + row.l2_revenue_paise;
               const roasValue = roas(totalRevenue, row.spend_paise);
-              const cpaValue = cpa(row.spend_paise, row.l1_paid_count);
+              const cpaValue = cpaUnderFilter(row.spend_paise, row.l1_paid_count, filtered);
               return (
                 <tr
                   key={row.campaign_key ?? "∅"}

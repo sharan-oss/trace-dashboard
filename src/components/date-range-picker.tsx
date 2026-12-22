@@ -61,7 +61,9 @@ export function DateRangePicker({
     to?: string;
     l2?: { from: string; to: string } | null;
   }) {
-    const params = new URLSearchParams(searchParams);
+    const params = new URLSearchParams(
+      destination.pathname === pathname ? destination.searchParams : searchParams,
+    );
     params.set("range", next.range);
     for (const key of ["from", "to"] as const) {
       const value = next[key];

@@ -1,14 +1,14 @@
 "use client";
 
 import { Filter, LayoutDashboard, Megaphone, Users, UserCog } from "lucide-react";
-import { useSearchParams } from "next/navigation";
 import { PendingLink, useDestination } from "@/components/navigation/pending-navigation";
 import { isNavItemActive } from "@/lib/navigation/destination";
 import { withProductsParam } from "@/lib/product-filter";
 import { cn } from "@/lib/utils";
 
 // The four dashboard pages share the product filter, so their links carry
-// ?products= from the current URL; the admin Users page has no such filter.
+// ?products= from the URL being loaded (else the current one); the admin Users
+// page has no such filter.
 const ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/ads", label: "Ads", icon: Megaphone },
@@ -24,8 +24,8 @@ const ADMIN_ITEMS = [
 
 export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
   // The destination, not the rendered path: the highlight moves on click.
-  const { pathname } = useDestination();
-  const search = useSearchParams().toString();
+  const { pathname, searchParams } = useDestination();
+  const search = searchParams.toString();
   const items = [
     ...ITEMS.map((item) => ({ ...item, linkHref: withProductsParam(item.href, search) })),
     ...(isAdmin ? ADMIN_ITEMS.map((item) => ({ ...item, linkHref: item.href })) : []),

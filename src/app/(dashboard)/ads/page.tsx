@@ -53,6 +53,7 @@ import {
 } from "@/lib/queries/overview";
 import {
   hasFilteredActivity,
+  noTiedSpendCaption,
   parseProductFilter,
   unassignedNote,
   withProductFilter,
@@ -258,7 +259,9 @@ export default async function AdsPage({
     const kpis = await getOverviewKpis(supabase, selected.id, state, filter.ids);
     const totalRevenue = kpis.l1_revenue_paise + kpis.l2_revenue_paise;
     const roasValue = roas(totalRevenue, summary.spend_paise);
-    const cpaValue = cpa(summary.spend_paise, kpis.l1_paid_count);
+    const noSpendCaption = noTiedSpendCaption(summary.spend_paise, filter);
+    const cpaValue =
+      noSpendCaption != null ? null : cpa(summary.spend_paise, kpis.l1_paid_count);
     const conv = conversionRate(kpis.l1_paid_count, kpis.sessions_count);
     view = (
       <>
@@ -287,6 +290,7 @@ export default async function AdsPage({
                 ? "Credited to the acquiring ad"
                 : `Paid ${l2WindowLabel} · credited to the acquiring ad`
             }
+            note={unassignedNote("L2", kpis.l2_unassigned_paise, filter)}
             icon={TrendingUp}
             hero
           />
@@ -306,7 +310,8 @@ export default async function AdsPage({
             label={CPA_LABEL}
             value={cpaValue == null ? "n/a" : formatINR(Math.round(cpaValue))}
             caption={
-              cpaValue == null ? "No L1 buyers in range" : "Meta spend per new L1 buyer"
+              noSpendCaption ??
+              (cpaValue == null ? "No L1 buyers in range" : "Meta spend per new L1 buyer")
             }
             icon={Percent}
           />
@@ -321,6 +326,7 @@ export default async function AdsPage({
           rows={breakdown}
           rangeQuery={rangeQuery}
           l2WindowLabel={l2WindowLabel}
+          filtered={filter.ids != null}
           spendUntrackedPaise={summary.spend_untracked_paise}
           unattributedL1RevenuePaise={summary.unattributed_l1_revenue_paise}
           unattributedL1Count={summary.unattributed_l1_count}
@@ -360,6 +366,7 @@ export default async function AdsPage({
         ads={cards}
         campaigns={campaigns}
         activeCampaign={campaignParam}
+        filtered={filter.ids != null}
         spendUntrackedPaise={summary.spend_untracked_paise}
         unattributedL1RevenuePaise={summary.unattributed_l1_revenue_paise}
         unattributedL1Count={summary.unattributed_l1_count}

@@ -14,7 +14,8 @@ import {
 import { AdCard, statusGroup, type AdCardData } from "@/components/ads/ad-card";
 import { Button } from "@/components/ui/button";
 import { formatCount, formatINR } from "@/lib/format";
-import { cpa, roas } from "@/lib/metrics/definitions";
+import { roas } from "@/lib/metrics/definitions";
+import { cpaUnderFilter } from "@/lib/product-filter";
 import { cn } from "@/lib/utils";
 
 /**
@@ -71,14 +72,14 @@ const STATUS_SEGMENTS = [
 const PAGE_SIZE = 48;
 
 /** Raw metric value for sorting; null means "no basis" and always sorts last. */
-function sortValue(ad: AdCardData, key: SortKey): number | null {
+function sortValue(ad: AdCardData, key: SortKey, filtered: boolean): number | null {
   switch (key) {
     case "spend":
       return ad.spendPaise;
     case "roas":
       return roas(ad.l1RevenuePaise + ad.l2RevenuePaise, ad.spendPaise);
     case "cpa":
-      return cpa(ad.spendPaise, ad.l1PaidCount);
+      return cpaUnderFilter(ad.spendPaise, ad.l1PaidCount, filtered);
     case "ctr":
       return ad.impressions > 0 ? ad.clicks / ad.impressions : null;
     case "l1":
@@ -144,6 +145,7 @@ export function AdCards({
   ads,
   campaigns,
   activeCampaign,
+  filtered: productFiltered = false,
   spendUntrackedPaise,
   unattributedL1RevenuePaise,
   unattributedL1Count,
@@ -156,6 +158,8 @@ export function AdCards({
   campaigns: CampaignOption[];
   /** campaign_key from the URL, or null = all campaigns. */
   activeCampaign: string | null;
+  /** A product filter is on: an ad or strip with no spend then has no CPA. */
+  filtered?: boolean;
   spendUntrackedPaise: number;
   unattributedL1RevenuePaise: number;
   unattributedL1Count: number;
@@ -243,14 +247,14 @@ export function AdCards({
     });
     const sign = dir === "desc" ? -1 : 1;
     return list.sort((x, y) => {
-      const xv = sortValue(x, sort);
-      const yv = sortValue(y, sort);
+      const xv = sortValue(x, sort, productFiltered);
+      const yv = sortValue(y, sort, productFiltered);
       if (xv == null && yv == null) return 0;
       if (xv == null) return 1; // n/a last, in either direction
       if (yv == null) return -1;
       return sign * (xv - yv);
     });
-  }, [inCampaign, adset, status, query, sort, dir, showZeroActivity]);
+  }, [inCampaign, adset, status, query, sort, dir, showZeroActivity, productFiltered]);
 
   const zeroActivityHidden = useMemo(
     () => (showZeroActivity ? 0 : inCampaign.filter((a) => !a.hasActivity).length),
@@ -273,9 +277,9 @@ export function AdCards({
       l1,
       l2,
       roas: roas(l1 + l2, spend),
-      cpa: cpa(spend, l1Count),
+      cpa: cpaUnderFilter(spend, l1Count, productFiltered),
     };
-  }, [filtered]);
+  }, [filtered, productFiltered]);
 
   const visible = filtered.slice(0, visibleCount);
 
@@ -486,7 +490,7 @@ export function AdCards({
         <>
           <div className="mt-1 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {visible.map((ad) => (
-              <AdCard key={ad.adKey} ad={ad} />
+              <AdCard key={ad.adKey} ad={ad} filtered={productFiltered} />
             ))}
           </div>
           {filtered.length > visibleCount && (

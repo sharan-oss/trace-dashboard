@@ -73,7 +73,13 @@ export function ProductFilter({
 
   function apply() {
     setOpen(false);
-    const next = applyProductSelection(searchParams.toString(), draft, products);
+    // Build on what is being loaded, not what is on screen, so a date picked a
+    // moment ago survives. With nothing pending this is the current URL.
+    const base =
+      destination.pathname === pathname
+        ? destination.searchParams
+        : searchParams;
+    const next = applyProductSelection(base.toString(), draft, products);
     if (next == null) return;
     router.replace(next === "" ? pathname : `${pathname}?${next}`, { scroll: false });
   }

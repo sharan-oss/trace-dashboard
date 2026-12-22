@@ -8,6 +8,7 @@
  */
 
 import { formatINR } from "@/lib/format";
+import { cpa } from "@/lib/metrics/definitions";
 
 export type ProductOption = { id: string; slug: string; name: string };
 export type ProductFilter = { ids: string[] | null; slugs: string[] };
@@ -90,8 +91,10 @@ export const PEOPLE_PAGE_PARAM = "page";
 /**
  * The query string (no leading `?`) to navigate to when the dropdown's Apply
  * is pressed, or null when the selection did not change and there is nowhere
- * to go. Rewrites only `products` and drops the People tab's page — a narrower
- * cohort can make the current page empty. Every other param is carried through.
+ * to go. Rewrites `products`, and drops the two params that belong to the old
+ * selection: the People tab's page (a narrower cohort can make it empty) and
+ * the drilled `campaign` (it may not be one of the new selection's). Every
+ * other param is carried through.
  */
 export function applyProductSelection(
   currentSearch: string,
@@ -105,6 +108,7 @@ export function applyProductSelection(
   if (next == null) params.delete(PRODUCTS_PARAM);
   else params.set(PRODUCTS_PARAM, next);
   params.delete(PEOPLE_PAGE_PARAM);
+  params.delete("campaign");
   return params.toString();
 }
 
@@ -149,6 +153,32 @@ export function unassignedNote(
 ): string | null {
   if (filter.ids == null || !(Math.round(paise / 100) >= 1)) return null;
   return `${formatINR(paise)} of ${what} isn't tied to a product and is left out.`;
+}
+
+/**
+ * Why CPA is n/a when a filtered selection has L1 sales but owns no campaign
+ * spend: "₹0" would read as free customers. Null when the filter is off or
+ * there is spend.
+ */
+export function noTiedSpendCaption(
+  spendPaise: number,
+  filter: ProductFilter,
+): string | null {
+  if (filter.ids == null || spendPaise > 0) return null;
+  return `No Meta spend tied to ${filter.ids.length === 1 ? "this product" : "these products"}`;
+}
+
+/**
+ * cpa() for a table row or card: under a filter, zero spend means the spend
+ * belongs to another product (or none), so there is no CPA. Unfiltered output
+ * is exactly cpa()'s.
+ */
+export function cpaUnderFilter(
+  spendPaise: number,
+  l1PaidCount: number,
+  filtered: boolean,
+): number | null {
+  return filtered && spendPaise <= 0 ? null : cpa(spendPaise, l1PaidCount);
 }
 
 /**

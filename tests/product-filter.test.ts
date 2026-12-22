@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   applyProductSelection,
+  cpaUnderFilter,
   hasFilteredActivity,
+  noTiedSpendCaption,
   parseProductFilter,
   productFilterLabel,
   serializeProductFilter,
@@ -130,7 +132,15 @@ describe("applyProductSelection", () => {
     expect(params.get("products")).toBe("mnw-fb,mnw-ga");
     expect(params.get("tab")).toBe("ads");
     expect(params.get("range")).toBe("7d");
-    expect(params.get("campaign")).toBe("123");
+  });
+
+  it("drops the campaign drill, which belongs to the old selection, and nothing else", () => {
+    const next = applyProductSelection(
+      "tab=ads&campaign=123&lens=ad&range=custom&from=2026-12-01&to=2026-12-07",
+      ["maw-fb"],
+      P,
+    );
+    expect(next).toBe("tab=ads&lens=ad&range=custom&from=2026-12-01&to=2026-12-07&products=maw-fb");
   });
 
   it("removes the param when nothing or everything is ticked", () => {
@@ -219,5 +229,33 @@ describe("withoutProductsParam", () => {
   it("is null when there is nothing to remove", () => {
     expect(withoutProductsParam("tab=people&page=2")).toBeNull();
     expect(withoutProductsParam("")).toBeNull();
+  });
+});
+
+describe("noTiedSpendCaption", () => {
+  const off = { ids: null, slugs: [] };
+  const one = { ids: ["a"], slugs: ["mnw-fb"] };
+  const two = { ids: ["a", "b"], slugs: ["mnw-fb", "mnw-ga"] };
+
+  it("is null when the filter is off or the selection has spend", () => {
+    expect(noTiedSpendCaption(0, off)).toBeNull();
+    expect(noTiedSpendCaption(100, one)).toBeNull();
+  });
+
+  it("names one or several products when a filtered selection has no spend", () => {
+    expect(noTiedSpendCaption(0, one)).toBe("No Meta spend tied to this product");
+    expect(noTiedSpendCaption(0, two)).toBe("No Meta spend tied to these products");
+  });
+});
+
+describe("cpaUnderFilter", () => {
+  it("is n/a, not zero, for buyers with no spend under a filter", () => {
+    expect(cpaUnderFilter(0, 5, true)).toBeNull();
+  });
+
+  it("is the plain CPA otherwise, including today's unfiltered zero", () => {
+    expect(cpaUnderFilter(0, 5, false)).toBe(0);
+    expect(cpaUnderFilter(1000, 5, true)).toBe(200);
+    expect(cpaUnderFilter(1000, 0, true)).toBeNull();
   });
 });

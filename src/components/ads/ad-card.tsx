@@ -1,7 +1,8 @@
 import { ExternalLink, ImageOff } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatCount, formatINR, formatPercent } from "@/lib/format";
-import { cpa, cpm, ctr, roas } from "@/lib/metrics/definitions";
+import { cpm, ctr, roas } from "@/lib/metrics/definitions";
+import { cpaUnderFilter } from "@/lib/product-filter";
 
 /**
  * One Meta ad as a creative card: thumbnail, identity (name, ad-set chip,
@@ -77,10 +78,10 @@ function Metric({
   );
 }
 
-export function AdCard({ ad }: { ad: AdCardData }) {
+export function AdCard({ ad, filtered = false }: { ad: AdCardData; filtered?: boolean }) {
   const totalRevenue = ad.l1RevenuePaise + ad.l2RevenuePaise;
   const roasValue = roas(totalRevenue, ad.spendPaise);
-  const cpaValue = cpa(ad.spendPaise, ad.l1PaidCount);
+  const cpaValue = cpaUnderFilter(ad.spendPaise, ad.l1PaidCount, filtered);
   const ctrValue = ctr(ad.clicks, ad.impressions);
   const cpmValue = cpm(ad.spendPaise, ad.impressions);
   const group = statusGroup(ad.status);

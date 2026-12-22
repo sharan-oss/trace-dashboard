@@ -46,6 +46,7 @@ import {
   rangeStartDay,
 } from "@/lib/queries/overview";
 import {
+  noTiedSpendCaption,
   parseProductFilter,
   unassignedNote,
   type ProductSearchParams,
@@ -110,7 +111,9 @@ export default async function OverviewPage({
         : Promise.resolve(null),
       getSalesByHour(supabase, selected.id, state, filter.ids),
     ]);
-  const cpaValue = cpa(adsSummary.spend_paise, kpis.l1_paid_count);
+  const noSpendCaption = noTiedSpendCaption(adsSummary.spend_paise, filter);
+  const cpaValue =
+    noSpendCaption != null ? null : cpa(adsSummary.spend_paise, kpis.l1_paid_count);
 
   // In split mode the L2 window is stamped onto every surface that shows L2,
   // so a screenshot always says which window produced the number.
@@ -130,8 +133,9 @@ export default async function OverviewPage({
       ...r,
       spend_paise: spend,
       // Null, not zero, when there are no buyers: a zero CPA reads as "free
-      // customers"; the line simply breaks instead.
-      cpa_paise: paid > 0 ? Math.round(spend / paid) : null,
+      // customers"; the line simply breaks instead. Same when a filtered
+      // selection has no spend at all.
+      cpa_paise: noSpendCaption == null && paid > 0 ? Math.round(spend / paid) : null,
     };
   });
 
@@ -181,9 +185,10 @@ export default async function OverviewPage({
           label={CPA_LABEL}
           value={cpaValue == null ? "n/a" : formatINR(Math.round(cpaValue))}
           caption={
-            cpaValue == null
+            noSpendCaption ??
+            (cpaValue == null
               ? "No L1 buyers in range"
-              : "Meta spend per new L1 buyer"
+              : "Meta spend per new L1 buyer")
           }
           icon={Percent}
         />
